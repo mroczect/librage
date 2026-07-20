@@ -29,8 +29,7 @@ fn test_read_recipients_from_file() {
 fn test_read_identities_from_file() {
     let dir = tempfile::tempdir().unwrap();
     let file_path = dir.path().join("identities.txt");
-    // Tulis identity age
-    let kp = generate_keypair().unwrap();
+    let kp = generate_keypair().data.unwrap();
     let mut file = std::fs::File::create(&file_path).unwrap();
     writeln!(file, "# identity file").unwrap();
     writeln!(file, "{}", kp.secret_key.as_str()).unwrap();

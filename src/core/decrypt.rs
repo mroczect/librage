@@ -1,60 +1,51 @@
-use crate::core::helpers;
+use crate::core::{helpers, parsers};
 use crate::handler::error::LibrageError;
-use age::x25519;
-use std::io::{Read, Write};
+use crate::handler::types::{DecryptOutput, LibrageResponse};
+use age::armor::ArmoredReader;
 
-pub fn decrypt(ciphertext: &[u8], secret_key: &str) -> Result<Vec<u8>, LibrageError> {
-    let identity = parse_x25519_identity(secret_key)?;
-    helpers::decrypt_to_vec(ciphertext, &[identity])
+pub fn decrypt(ciphertext: &[u8], secret_key: &str) -> LibrageResponse<DecryptOutput> {
+    decrypt_internal(ciphertext, secret_key, false)
 }
 
-pub fn decrypt_with_armor(
+pub fn decrypt_armored(ciphertext: &[u8], secret_key: &str) -> LibrageResponse<DecryptOutput> {
+    decrypt_internal(ciphertext, secret_key, true)
+}
+
+fn decrypt_internal(
     ciphertext: &[u8],
     secret_key: &str,
-    armor: bool,
-) -> Result<Vec<u8>, LibrageError> {
-    if armor {
-        let armored = std::str::from_utf8(ciphertext)
-            .map_err(|e| LibrageError::DecryptionFailed(e.to_string()))?;
-        super::armor::decrypt_armored(armored, secret_key)
+    armored: bool,
+) -> LibrageResponse<DecryptOutput> {
+    let identity = match parsers::parse_x25519_identity(secret_key) {
+        Ok(id) => id,
+        Err(e) => return LibrageResponse::err(e.into()),
+    };
+
+    let result = if armored {
+        let armored_str = match std::str::from_utf8(ciphertext) {
+            Ok(s) => s,
+            Err(e) => {
+                return LibrageResponse::err(LibrageError::DecryptionFailed(e.to_string()).into());
+            }
+        };
+        let reader = ArmoredReader::new(armored_str.as_bytes());
+        helpers::decrypt_to_vec(reader, &[identity])
     } else {
-        decrypt(ciphertext, secret_key)
+        helpers::decrypt_to_vec(ciphertext, &[identity])
+    };
+
+    match result {
+        Ok(plaintext) => LibrageResponse::ok(DecryptOutput::new(plaintext)),
+        Err(e) => LibrageResponse::err(e.into()),
     }
 }
 
 pub fn decrypt_with_identities(
     ciphertext: &[u8],
     identities: &[Box<dyn age::Identity>],
-) -> Result<Vec<u8>, LibrageError> {
-    helpers::decrypt_to_vec(ciphertext, identities)
-}
-
-pub fn decrypt_with_identities_and_armor(
-    ciphertext: &[u8],
-    identities: &[Box<dyn age::Identity>],
-    armor: bool,
-) -> Result<Vec<u8>, LibrageError> {
-    if armor {
-        let armored = std::str::from_utf8(ciphertext)
-            .map_err(|e| LibrageError::DecryptionFailed(e.to_string()))?;
-        let reader = age::armor::ArmoredReader::new(armored.as_bytes());
-        helpers::decrypt_to_vec(reader, identities)
-    } else {
-        helpers::decrypt_to_vec(ciphertext, identities)
+) -> LibrageResponse<DecryptOutput> {
+    match helpers::decrypt_to_vec(ciphertext, identities) {
+        Ok(plaintext) => LibrageResponse::ok(DecryptOutput::new(plaintext)),
+        Err(e) => LibrageResponse::err(e.into()),
     }
-}
-
-pub fn decrypt_stream<R: Read, W: Write>(
-    reader: R,
-    writer: W,
-    secret_key: &str,
-) -> Result<(), LibrageError> {
-    let identity = parse_x25519_identity(secret_key)?;
-    helpers::decrypt_stream_to_writer(reader, writer, &[identity])
-}
-
-fn parse_x25519_identity(key: &str) -> Result<Box<dyn age::Identity>, LibrageError> {
-    key.parse::<x25519::Identity>()
-        .map(|id| Box::new(id) as Box<dyn age::Identity>)
-        .map_err(|e: &'static str| LibrageError::InvalidSecretKey(e.to_string()))
 }
