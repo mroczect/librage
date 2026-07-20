@@ -41,7 +41,7 @@ pub(crate) fn parse_ssh_identity(
                     .map_err(|e| LibrageError::InvalidSshKey(e.to_string()))?;
                 Ok(Box::new(SshIdentity::Unencrypted(unenc)) as Box<dyn age::Identity>)
             }
-            _ => Ok(Box::new(ssh_identity) as Box<dyn age::Identity>),
+            other => Ok(Box::new(other) as Box<dyn age::Identity>),
         },
         None => Ok(Box::new(ssh_identity) as Box<dyn age::Identity>),
     }
