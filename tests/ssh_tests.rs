@@ -106,3 +106,11 @@ fn ssh_empty_data() {
     assert!(dec.success);
     assert_eq!(&*dec.data.unwrap().plaintext, b"");
 }
+
+#[test]
+fn ssh_cannot_be_decrypted_as_x25519() {
+    let enc = encrypt_with_ssh(b"data", common::TEST_RSA_PK);
+    let kp = generate_keypair().data.unwrap();
+    let dec = decrypt(&enc.data.unwrap().ciphertext, &kp.secret_key);
+    assert!(!dec.success);
+}
