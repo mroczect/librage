@@ -32,38 +32,46 @@ Required dependencies (`age`, `serde`, `serde_json`, `thiserror`, `zeroize`, `he
 ## Quick Start
 
 ```rust
+// examples/simple_tests.rs
 use librage::*;
 
-// Generate a new keypair
-let kp = generate_keypair().data.unwrap();
-println!("Public key: {}", kp.public_key);
+fn main() {
+    let res = generate_keypair();
+    assert!(res.success);
+    let kp = res.data.unwrap();
+    println!("Public key : {}", kp.public_key);
 
-// Encrypt and decrypt with X25519
-let plaintext = b"Hello, world!";
-let enc = encrypt(plaintext, &kp.public_key);
-assert!(enc.success);
-let dec = decrypt(&enc.data.unwrap().ciphertext, &kp.secret_key);
-assert!(dec.success);
-assert_eq!(&*dec.data.unwrap().plaintext, plaintext);
+    let plaintext = b"Hello, world!";
+    let enc = encrypt(plaintext, &kp.public_key);
+    assert!(enc.success);
+    let dec = decrypt(&enc.data.unwrap().ciphertext, &kp.secret_key);
+    assert!(dec.success);
+    println!(
+        "Decrypted X25519 : {}",
+        dec.data.unwrap().as_string()
+    );
 
-// Passphrase encryption
-let enc = encrypt_with_passphrase(b"secret data", "my password");
-assert!(enc.success);
-let dec = decrypt_with_passphrase(&enc.data.unwrap().ciphertext, "my password");
-assert!(dec.success);
+    let enc = encrypt_with_passphrase(b"secret data", "my password");
+    assert!(enc.success);
+    let dec = decrypt_with_passphrase(&enc.data.unwrap().ciphertext, "my password");
+    assert!(dec.success);
+    println!(
+        "Decrypted passphrase : {}",
+        dec.data.unwrap().as_string()
+    );
 
-// SSH public key encryption (using an existing key)
-let ssh_pub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHsKLqeplhpW+uObz5dvMgjz1OxfM/XXUB+VHtZ6isGN";
-let enc = encrypt_with_ssh(b"data", ssh_pub);
-assert!(enc.success);
-let dec = decrypt_with_ssh(&enc.data.unwrap().ciphertext, ssh_private_key, None);
-assert!(dec.success);
+    let ssh_pub = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC7iefA+0Lc9U8bU7NKov97K+I3b5DODVCow//16cpcPpBmUCCeP6f2x1lU+v30irOAy3RQ8BzZG8asG6hK95EI84RzxBPtaR5GpxRDTE3upGxZxa5ZWhjo51DLyoPduYHc35SFtDx9VtMmdk0Rc8o0CvTtsunt8Xg6ZZSoAK1C3PYS8WbkcZRUtZ88lezQ4SyYD2o+0YRWvd9ws8MGNbXAG7NOiPJA2eJDjAqBXSpDqf8t+7ULY17fjeJ9FWy7E8lgR5VbBB6zpv1UEXuG38zcVjUOEreKciKmJ+gRcay+W9sX8iR7CZKXBk6YFO1v4s3tWO1NKydl6LNa49C9AnuoXna80sIDs8Pf8A+Yn7i8I/5LnSuRtIQn5hAAsUkJxkvzAU+jbWyJbNgRJTvL98iJ2FoGVglGMLu6BhAaGCIMrRhl9KeKMOlwufSs+6j0dnyvKGa0J4L4jvyTH8pCGt0bY4zEHUIU6ZpHq22vYP3kP8qRyW8eCVceV4CCMCMZ+Uc=";
+    let ssh_private_key = include_str!("../tests/common/test_rsa.asc");
 
-// Streaming encryption
-use std::io::Cursor;
-let mut ciphertext = Vec::new();
-let res = encrypt_stream(Cursor::new(b"large data"), &mut ciphertext, &kp.public_key);
-assert!(res.success);
+    let enc = encrypt_with_ssh(b"data", ssh_pub);
+    assert!(enc.success);
+    let dec = decrypt_with_ssh(&enc.data.unwrap().ciphertext, ssh_private_key, None);
+    assert!(dec.success);
+    println!(
+        "Decrypted SSH : {}",
+        dec.data.unwrap().as_string()
+    );
+}
 ```
 
 ## API Reference
