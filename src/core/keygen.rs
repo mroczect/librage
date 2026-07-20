@@ -19,3 +19,14 @@ pub fn generate_keypair_json() -> Result<String, LibrageError> {
     let response: LibrageResponse<KeyGenData> = Ok(data).into();
     serde_json::to_string(&response).map_err(|e| LibrageError::SerializationFailed(e.to_string()))
 }
+
+pub fn ssh_to_age_key(
+    ssh_private_key: &str,
+    passphrase: Option<&str>,
+) -> Result<KeyGenData, LibrageError> {
+    let _identity = crate::core::ssh::parse_ssh_identity(ssh_private_key, passphrase)?;
+    Err(LibrageError::KeyGenFailed(
+        "Konversi SSH ke age belum diimplementasikan. Gunakan tool `ssh-to-age` untuk konversi."
+            .into(),
+    ))
+}
