@@ -3,6 +3,17 @@ name = "librage"
 version = "1.1.0"
 edition = "2024"
 
+authors = ["mroczect"]
+description = "A safe, simple, and complete Rust wrapper for the rage (age) encryption library."
+license = "MIT"
+repository = "https://github.com/mroczect/librage"
+documentation = "https://docs.rs/librage"
+homepage = "https://github.com/mroczect/librage"
+readme = "README.md"
+keywords = ["encryption", "age", "x25519", "ssh", "passphrase", "wrapper"]
+categories = ["cryptography", "api-bindings"]
+exclude = ["/target", "/.git", "/.github", "/benches", "/examples", "/tests"]
+
 [dependencies]
 age = { version = "0.12.1", features = ["armor", "ssh"] }
 hex = "0.4.3"
