@@ -1,4 +1,5 @@
 use librage::*;
+use std::io::Cursor;
 
 #[test]
 fn decrypt_wrong_secret_key() {
@@ -102,4 +103,19 @@ fn decrypt_binary_as_armored_should_work() {
     let dec = decrypt_armored(&enc.data.unwrap().ciphertext, &kp.secret_key);
     assert!(dec.success);
     assert_eq!(&*dec.data.unwrap().plaintext, plain);
+}
+
+#[test]
+fn decrypt_non_age_input() {
+    let kp = generate_keypair().data.unwrap();
+    let dec = decrypt(b"this is not an age file", &kp.secret_key);
+    assert!(!dec.success);
+}
+
+#[test]
+fn decrypt_stream_non_age_input() {
+    let kp = generate_keypair().data.unwrap();
+    let mut decrypted = Vec::new();
+    let res = decrypt_stream(Cursor::new(b"not age"), &mut decrypted, &kp.secret_key);
+    assert!(!res.success);
 }
