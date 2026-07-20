@@ -18,12 +18,6 @@ pub(crate) fn parse_x25519_recipients(
     keys.iter().map(|k| parse_x25519_recipient(k)).collect()
 }
 
-pub(crate) fn parse_x25519_identity(key: &str) -> Result<Box<dyn age::Identity>, LibrageError> {
-    key.parse::<x25519::Identity>()
-        .map(|id| Box::new(id) as Box<dyn age::Identity>)
-        .map_err(|e: &'static str| LibrageError::InvalidSecretKey(e.to_string()))
-}
-
 pub(crate) fn parse_ssh_recipient(key: &str) -> Result<Box<dyn age::Recipient>, LibrageError> {
     key.parse::<ssh::Recipient>()
         .map(|r| Box::new(r) as Box<dyn age::Recipient>)
@@ -47,7 +41,7 @@ pub(crate) fn parse_ssh_identity(
                     .map_err(|e| LibrageError::InvalidSshKey(e.to_string()))?;
                 Ok(Box::new(SshIdentity::Unencrypted(unenc)) as Box<dyn age::Identity>)
             }
-            _ => Ok(Box::new(ssh_identity) as Box<dyn age::Identity>),
+            other => Ok(Box::new(other) as Box<dyn age::Identity>),
         },
         None => Ok(Box::new(ssh_identity) as Box<dyn age::Identity>),
     }
