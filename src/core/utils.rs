@@ -30,12 +30,10 @@ pub fn read_identities_from_file(
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
-        // Coba parse sebagai age identity
         if let Ok(id) = trimmed.parse::<x25519::Identity>() {
             identities.push(Box::new(id) as Box<dyn age::Identity>);
             continue;
         }
-        // Coba sebagai SSH identity
         match SshIdentity::from_buffer(BufReader::new(trimmed.as_bytes()), None) {
             Ok(ssh_id) => match ssh_id {
                 SshIdentity::Unencrypted(unenc) => {
@@ -81,7 +79,7 @@ pub fn read_identities_from_file_with_passphrase(
             identities.push(Box::new(id) as Box<dyn age::Identity>);
             continue;
         }
-        let ssh_result = crate::core::ssh::parse_ssh_identity(trimmed, passphrase)?;
+        let ssh_result = crate::core::parsers::parse_ssh_identity(trimmed, passphrase)?;
         identities.push(ssh_result);
     }
     Ok(identities)
