@@ -1,15 +1,21 @@
 pub mod decrypt;
 pub mod encrypt;
 pub(crate) mod helpers;
+pub mod identity_file;
 pub mod keygen;
 pub(crate) mod parsers;
 pub mod passphrase;
 pub mod ssh;
+pub mod tag;
+pub mod tagpq;
 pub mod utils;
 
 pub use decrypt::*;
 pub use encrypt::*;
+pub use identity_file::*;
 pub use keygen::*;
 pub use passphrase::*;
 pub use ssh::*;
+pub use tag::*;
+pub use tagpq::*;
 pub use utils::*;
