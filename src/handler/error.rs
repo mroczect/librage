@@ -15,6 +15,9 @@ pub enum LibrageError {
     #[error("Invalid secret key: {0}")]
     InvalidSecretKey(String),
 
+    #[error("Invalid SSH key: {0}")]
+    InvalidSshKey(String),
+
     #[error("Encryption failed: {0}")]
     EncryptionFailed(String),
 
@@ -42,6 +45,10 @@ impl LibrageError {
             },
             LibrageError::InvalidSecretKey(msg) => ErrorBody {
                 code: "INVALID_SECRET_KEY".into(),
+                message: msg.clone(),
+            },
+            LibrageError::InvalidSshKey(msg) => ErrorBody {
+                code: "INVALID_SSH_KEY".into(),
                 message: msg.clone(),
             },
             LibrageError::EncryptionFailed(msg) => ErrorBody {

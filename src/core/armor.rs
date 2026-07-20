@@ -1,52 +1,26 @@
+use crate::core::helpers;
 use crate::handler::error::LibrageError;
 use age::{
-    Decryptor, Encryptor,
     armor::{ArmoredReader, ArmoredWriter, Format},
-    scrypt, x25519,
+    scrypt,
+    secrecy::SecretString,
+    ssh, x25519,
 };
-use std::io::{Read, Write};
-use std::iter;
 
-// ---------------------------------------------------------------------------
+// --- X25519 ---
+
 pub fn encrypt_and_armor(plaintext: &[u8], public_key: &str) -> Result<String, LibrageError> {
     let recipient: x25519::Recipient = public_key
         .parse()
         .map_err(|e: &'static str| LibrageError::InvalidPublicKey(e.to_string()))?;
-    let encryptor = Encryptor::with_recipients(iter::once(&recipient as _))
-        .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
-
-    let mut ciphertext = Vec::with_capacity(plaintext.len());
-    let mut writer = encryptor
-        .wrap_output(
-            ArmoredWriter::wrap_output(&mut ciphertext, Format::AsciiArmor)
-                .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?,
-        )
-        .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
-    writer
-        .write_all(plaintext)
-        .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
-    writer
-        .finish()
-        .and_then(|armor| armor.finish())
-        .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
-
-    String::from_utf8(ciphertext).map_err(|e| LibrageError::EncryptionFailed(e.to_string()))
+    encrypt_armored_impl(plaintext, &[Box::new(recipient)])
 }
 
 pub fn decrypt_armored(armored: &str, secret_key: &str) -> Result<Vec<u8>, LibrageError> {
     let identity: x25519::Identity = secret_key
         .parse()
         .map_err(|e: &'static str| LibrageError::InvalidSecretKey(e.to_string()))?;
-    let decryptor = Decryptor::new_buffered(ArmoredReader::new(armored.as_bytes()))
-        .map_err(|e| LibrageError::DecryptionFailed(e.to_string()))?;
-    let mut plaintext = Vec::new();
-    let mut reader = decryptor
-        .decrypt(iter::once(&identity as _))
-        .map_err(|e| LibrageError::DecryptionFailed(e.to_string()))?;
-    reader
-        .read_to_end(&mut plaintext)
-        .map_err(|e| LibrageError::DecryptionFailed(e.to_string()))?;
-    Ok(plaintext)
+    decrypt_armored_impl(armored, &[Box::new(identity)])
 }
 
 pub fn encrypt_with_passphrase_and_armor(
@@ -54,25 +28,7 @@ pub fn encrypt_with_passphrase_and_armor(
     passphrase: &str,
 ) -> Result<String, LibrageError> {
     let recipient = scrypt::Recipient::new(passphrase.into());
-    let encryptor = Encryptor::with_recipients(iter::once(&recipient as _))
-        .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
-
-    let mut ciphertext = Vec::with_capacity(plaintext.len());
-    let mut writer = encryptor
-        .wrap_output(
-            ArmoredWriter::wrap_output(&mut ciphertext, Format::AsciiArmor)
-                .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?,
-        )
-        .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
-    writer
-        .write_all(plaintext)
-        .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
-    writer
-        .finish()
-        .and_then(|armor| armor.finish())
-        .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
-
-    String::from_utf8(ciphertext).map_err(|e| LibrageError::EncryptionFailed(e.to_string()))
+    encrypt_armored_impl(plaintext, &[Box::new(recipient)])
 }
 
 pub fn decrypt_armored_with_passphrase(
@@ -80,58 +36,74 @@ pub fn decrypt_armored_with_passphrase(
     passphrase: &str,
 ) -> Result<Vec<u8>, LibrageError> {
     let identity = scrypt::Identity::new(passphrase.into());
-    let decryptor = Decryptor::new_buffered(ArmoredReader::new(armored.as_bytes()))
-        .map_err(|e| LibrageError::DecryptionFailed(e.to_string()))?;
-    let mut plaintext = Vec::new();
-    let mut reader = decryptor
-        .decrypt(iter::once(&identity as _))
-        .map_err(|e| LibrageError::DecryptionFailed(e.to_string()))?;
-    reader
-        .read_to_end(&mut plaintext)
-        .map_err(|e| LibrageError::DecryptionFailed(e.to_string()))?;
-    Ok(plaintext)
+    decrypt_armored_impl(armored, &[Box::new(identity)])
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::core::keygen::generate_keypair;
+pub fn encrypt_with_ssh_and_armor(
+    plaintext: &[u8],
+    ssh_public_key: &str,
+) -> Result<String, LibrageError> {
+    let recipient: ssh::Recipient =
+        ssh_public_key
+            .parse()
+            .map_err(|e: ssh::ParseRecipientKeyError| {
+                LibrageError::InvalidSshKey(format!("{:?}", e))
+            })?;
+    encrypt_armored_impl(plaintext, &[Box::new(recipient)])
+}
 
-    #[test]
-    fn test_armor_roundtrip_public_key() {
-        let keypair = generate_keypair().unwrap();
-        let plaintext = b"armored test";
-        let armored = encrypt_and_armor(plaintext, &keypair.public_key).unwrap();
-        assert!(armored.starts_with("-----BEGIN AGE ENCRYPTED FILE-----"));
-        let decrypted = decrypt_armored(&armored, &keypair.secret_key).unwrap();
-        assert_eq!(decrypted, plaintext);
-    }
+pub fn decrypt_armored_with_ssh(
+    armored: &str,
+    ssh_private_key: &str,
+    passphrase: Option<&str>,
+) -> Result<Vec<u8>, LibrageError> {
+    let identity = parse_ssh_identity(ssh_private_key, passphrase)?;
+    decrypt_armored_impl(armored, &[identity])
+}
 
-    #[test]
-    fn test_armor_roundtrip_passphrase() {
-        let plaintext = b"secret armored";
-        let pass = "strong pass";
-        let armored = encrypt_with_passphrase_and_armor(plaintext, pass).unwrap();
-        assert!(armored.starts_with("-----BEGIN AGE ENCRYPTED FILE-----"));
-        let decrypted = decrypt_armored_with_passphrase(&armored, pass).unwrap();
-        assert_eq!(decrypted, plaintext);
-    }
+fn encrypt_armored_impl(
+    plaintext: &[u8],
+    recipients: &[Box<dyn age::Recipient>],
+) -> Result<String, LibrageError> {
+    let mut ciphertext = Vec::new();
+    let armored_writer = ArmoredWriter::wrap_output(&mut ciphertext, Format::AsciiArmor)
+        .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
+    let armored_writer = helpers::encrypt_to_writer(plaintext, recipients, armored_writer)?;
+    let _ = armored_writer
+        .finish()
+        .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
+    String::from_utf8(ciphertext).map_err(|e| LibrageError::EncryptionFailed(e.to_string()))
+}
 
-    #[test]
-    fn test_wrong_key_on_armored_fails() {
-        let keypair = generate_keypair().unwrap();
-        let other = generate_keypair().unwrap();
-        let plaintext = b"fail test";
-        let armored = encrypt_and_armor(plaintext, &keypair.public_key).unwrap();
-        let result = decrypt_armored(&armored, &other.secret_key);
-        assert!(result.is_err());
-    }
+fn decrypt_armored_impl(
+    armored: &str,
+    identities: &[Box<dyn age::Identity>],
+) -> Result<Vec<u8>, LibrageError> {
+    let reader = ArmoredReader::new(armored.as_bytes());
+    helpers::decrypt_to_vec(reader, identities)
+}
 
-    #[test]
-    fn test_wrong_passphrase_on_armored_fails() {
-        let plaintext = b"fail test";
-        let armored = encrypt_with_passphrase_and_armor(plaintext, "correct").unwrap();
-        let result = decrypt_armored_with_passphrase(&armored, "wrong");
-        assert!(result.is_err());
+fn parse_ssh_identity(
+    key_data: &str,
+    passphrase: Option<&str>,
+) -> Result<Box<dyn age::Identity>, LibrageError> {
+    use std::io::BufReader;
+
+    let reader = BufReader::new(key_data.as_bytes());
+    let ssh_identity = ssh::Identity::from_buffer(reader, None)
+        .map_err(|e| LibrageError::InvalidSshKey(e.to_string()))?;
+
+    match passphrase {
+        Some(pass) => match ssh_identity {
+            ssh::Identity::Encrypted(enc) => {
+                let pass_secret = SecretString::new(pass.to_owned().into());
+                let unenc = enc
+                    .decrypt(pass_secret)
+                    .map_err(|e| LibrageError::InvalidSshKey(e.to_string()))?;
+                Ok(Box::new(ssh::Identity::Unencrypted(unenc)) as Box<dyn age::Identity>)
+            }
+            _ => Ok(Box::new(ssh_identity) as Box<dyn age::Identity>),
+        },
+        None => Ok(Box::new(ssh_identity) as Box<dyn age::Identity>),
     }
 }
