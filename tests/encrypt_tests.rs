@@ -1,4 +1,5 @@
 use librage::*;
+use std::io::Cursor;
 
 #[test]
 fn encrypt_decrypt_roundtrip_small() {
@@ -124,5 +125,17 @@ fn encrypt_armored_roundtrip() {
     assert!(text.starts_with("-----BEGIN AGE ENCRYPTED FILE-----"));
     let dec = decrypt(&enc.data.unwrap().ciphertext, &kp.secret_key);
     assert!(dec.success, "Decryption failed: {:?}", dec.error);
+    assert_eq!(&*dec.data.unwrap().plaintext, plain);
+}
+
+#[test]
+fn encrypt_stream_then_decrypt_non_stream() {
+    let kp = generate_keypair().data.unwrap();
+    let plain = b"cross api test";
+    let mut ciphertext = Vec::new();
+    let res = encrypt_stream(Cursor::new(plain), &mut ciphertext, &kp.public_key);
+    assert!(res.success);
+    let dec = decrypt(&ciphertext, &kp.secret_key);
+    assert!(dec.success);
     assert_eq!(&*dec.data.unwrap().plaintext, plain);
 }
