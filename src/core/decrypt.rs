@@ -8,6 +8,42 @@ pub fn decrypt(ciphertext: &[u8], secret_key: &str) -> Result<Vec<u8>, LibrageEr
     helpers::decrypt_to_vec(ciphertext, &[identity])
 }
 
+pub fn decrypt_with_armor(
+    ciphertext: &[u8],
+    secret_key: &str,
+    armor: bool,
+) -> Result<Vec<u8>, LibrageError> {
+    if armor {
+        let armored = std::str::from_utf8(ciphertext)
+            .map_err(|e| LibrageError::DecryptionFailed(e.to_string()))?;
+        super::armor::decrypt_armored(armored, secret_key)
+    } else {
+        decrypt(ciphertext, secret_key)
+    }
+}
+
+pub fn decrypt_with_identities(
+    ciphertext: &[u8],
+    identities: &[Box<dyn age::Identity>],
+) -> Result<Vec<u8>, LibrageError> {
+    helpers::decrypt_to_vec(ciphertext, identities)
+}
+
+pub fn decrypt_with_identities_and_armor(
+    ciphertext: &[u8],
+    identities: &[Box<dyn age::Identity>],
+    armor: bool,
+) -> Result<Vec<u8>, LibrageError> {
+    if armor {
+        let armored = std::str::from_utf8(ciphertext)
+            .map_err(|e| LibrageError::DecryptionFailed(e.to_string()))?;
+        let reader = age::armor::ArmoredReader::new(armored.as_bytes());
+        helpers::decrypt_to_vec(reader, identities)
+    } else {
+        helpers::decrypt_to_vec(ciphertext, identities)
+    }
+}
+
 pub fn decrypt_stream<R: Read, W: Write>(
     reader: R,
     writer: W,

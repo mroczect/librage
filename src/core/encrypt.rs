@@ -10,11 +10,44 @@ pub fn encrypt(plaintext: &[u8], public_key: &str) -> Result<Vec<u8>, LibrageErr
     Ok(ciphertext)
 }
 
+pub fn encrypt_with_armor(
+    plaintext: &[u8],
+    public_key: &str,
+    armor: bool,
+) -> Result<Vec<u8>, LibrageError> {
+    if armor {
+        super::armor::encrypt_and_armor(plaintext, public_key).map(|s| s.into_bytes())
+    } else {
+        encrypt(plaintext, public_key)
+    }
+}
+
 pub fn encrypt_multiple(plaintext: &[u8], public_keys: &[&str]) -> Result<Vec<u8>, LibrageError> {
     let recipients = parse_x25519_recipients(public_keys)?;
     let mut ciphertext = Vec::new();
     helpers::encrypt_to_writer(plaintext, &recipients, &mut ciphertext)?;
     Ok(ciphertext)
+}
+
+pub fn encrypt_multiple_with_armor(
+    plaintext: &[u8],
+    public_keys: &[&str],
+    armor: bool,
+) -> Result<Vec<u8>, LibrageError> {
+    if armor {
+        let recipients = parse_x25519_recipients(public_keys)?;
+        let mut ciphertext = Vec::new();
+        let armored_writer =
+            age::armor::ArmoredWriter::wrap_output(&mut ciphertext, age::armor::Format::AsciiArmor)
+                .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
+        let armored_writer = helpers::encrypt_to_writer(plaintext, &recipients, armored_writer)?;
+        armored_writer
+            .finish()
+            .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
+        Ok(ciphertext)
+    } else {
+        encrypt_multiple(plaintext, public_keys)
+    }
 }
 
 pub fn encrypt_stream<R: Read, W: Write>(

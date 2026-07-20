@@ -32,6 +32,33 @@ pub fn decrypt_with_ssh(
     helpers::decrypt_to_vec(ciphertext, &[identity])
 }
 
+pub fn encrypt_with_ssh_and_armor_option(
+    plaintext: &[u8],
+    ssh_public_key: &str,
+    armor: bool,
+) -> Result<Vec<u8>, LibrageError> {
+    if armor {
+        super::armor::encrypt_with_ssh_and_armor(plaintext, ssh_public_key).map(|s| s.into_bytes())
+    } else {
+        encrypt_with_ssh(plaintext, ssh_public_key)
+    }
+}
+
+pub fn decrypt_with_ssh_and_armor_option(
+    ciphertext: &[u8],
+    ssh_private_key: &str,
+    passphrase: Option<&str>,
+    armor: bool,
+) -> Result<Vec<u8>, LibrageError> {
+    if armor {
+        let armored = std::str::from_utf8(ciphertext)
+            .map_err(|e| LibrageError::DecryptionFailed(e.to_string()))?;
+        super::armor::decrypt_armored_with_ssh(armored, ssh_private_key, passphrase)
+    } else {
+        decrypt_with_ssh(ciphertext, ssh_private_key, passphrase)
+    }
+}
+
 pub fn encrypt_with_ssh_stream<R: Read, W: Write>(
     reader: R,
     writer: W,
@@ -61,7 +88,7 @@ fn parse_ssh_recipients(keys: &[&str]) -> Result<Vec<Box<dyn age::Recipient>>, L
     keys.iter().map(|&k| parse_ssh_recipient(k)).collect()
 }
 
-fn parse_ssh_identity(
+pub(crate) fn parse_ssh_identity(
     key_data: &str,
     passphrase: Option<&str>,
 ) -> Result<Box<dyn age::Identity>, LibrageError> {
