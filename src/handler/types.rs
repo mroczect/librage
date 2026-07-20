@@ -32,6 +32,15 @@ impl<T: Serialize> LibrageResponse<T> {
     }
 }
 
+impl<T: Serialize> From<Result<T, crate::handler::error::LibrageError>> for LibrageResponse<T> {
+    fn from(r: Result<T, crate::handler::error::LibrageError>) -> Self {
+        match r {
+            Ok(v) => Self::ok(v),
+            Err(e) => Self::err(e.into()),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ErrorBody {
     pub code: String,
