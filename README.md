@@ -1,18 +1,19 @@
 # librage
 
 A robust, idiomatic Rust wrapper around the [rage](https://github.com/str4d/rage) encryption library (the Rust implementation of [age](https://age-encryption.org)).  
-`librage` exposes a **safe, simple, and consistent** API for encrypting and decrypting data using X25519 keys, scrypt passphrases, and SSH keys. Every public function returns a uniform `LibrageResponse<T>` that can be easily serialized to JSON.
+`librage` exposes a **safe, simple, and consistent** API for encrypting and decrypting data using X25519 keys, scrypt passphrases, SSH keys, tag recipients, and more. Every public function returns a uniform `LibrageResponse<T>` that can be easily serialized to JSON.
 
 ## Features
 
-- **X25519, passphrase (scrypt), and SSH (RSA, Ed25519) encryption/decryption** – all core recipient types supported by the age specification.
+- **X25519, passphrase (scrypt), SSH (RSA, Ed25519), tag, and tagpq recipients** – all core recipient types supported by the age specification.
 - **Multiple recipients** – encrypt once and let any of the specified private keys decrypt.
 - **Multiple identities** – provide several identities when decrypting, and the library will try each one.
-- **ASCII armour (PEM)** – optional armoured output for text-safe storage and transmission (via separate `*_armored` functions).
+- **ASCII armour (PEM)** – optional armoured output for text-safe storage and transmission.
+- **Streaming** – incremental encryption and decryption for large files or network streams.
 - **Memory safety**
   - Secret keys (`KeyGenData::secret_key`) are wrapped in `Zeroizing<String>` and automatically zeroized on drop.
   - Ciphertext and plaintext outputs are also wrapped in `Zeroizing<Vec<u8>>`.
-- **File helpers** – read recipients and identities directly from files (ignoring comments and blank lines).
+- **File helpers** – read recipients and identities directly from files (ignoring comments and blank lines), including multi‑line SSH private keys.
 - **Clean error handling** – every error includes a machine‑readable code and a human‑readable message; `LibrageError` implements `std::error::Error`.
 - **Uniform JSON‑ready responses** – all functions return `LibrageResponse<T>` with `success`, `data`, and `error` fields. Call `.to_json()` to obtain a JSON string.
 - **Full test coverage** and lint‑free code (`cargo fmt`, `cargo clippy -- -D warnings`).
@@ -34,9 +35,7 @@ Required dependencies (`age`, `serde`, `serde_json`, `thiserror`, `zeroize`, `he
 use librage::*;
 
 // Generate a new keypair
-let res = generate_keypair();
-assert!(res.success);
-let kp = res.data.unwrap();
+let kp = generate_keypair().data.unwrap();
 println!("Public key: {}", kp.public_key);
 
 // Encrypt and decrypt with X25519
@@ -59,6 +58,12 @@ let enc = encrypt_with_ssh(b"data", ssh_pub);
 assert!(enc.success);
 let dec = decrypt_with_ssh(&enc.data.unwrap().ciphertext, ssh_private_key, None);
 assert!(dec.success);
+
+// Streaming encryption
+use std::io::Cursor;
+let mut ciphertext = Vec::new();
+let res = encrypt_stream(Cursor::new(b"large data"), &mut ciphertext, &kp.public_key);
+assert!(res.success);
 ```
 
 ## API Reference
@@ -76,14 +81,19 @@ assert!(dec.success);
 
 ### X25519 Encryption / Decryption
 
-| Function                  | Signature                                                                                      | Description                                                                  |
-| ------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `encrypt`                 | `(plaintext: &[u8], public_key: &str) -> LibrageResponse<EncryptOutput>`                       | Encrypts data to a single X25519 public key.                                 |
-| `encrypt_armored`         | `(plaintext: &[u8], public_key: &str) -> LibrageResponse<EncryptOutput>`                       | Encrypts and returns ASCII‑armoured output (`EncryptOutput.armored = true`). |
-| `encrypt_multiple`        | `(plaintext: &[u8], public_keys: &[&str]) -> LibrageResponse<EncryptOutput>`                   | Encrypts to multiple X25519 public keys.                                     |
-| `decrypt`                 | `(ciphertext: &[u8], secret_key: &str) -> LibrageResponse<DecryptOutput>`                      | Decrypts with an X25519 secret key.                                          |
-| `decrypt_armored`         | `(ciphertext: &[u8], secret_key: &str) -> LibrageResponse<DecryptOutput>`                      | Decrypts ASCII‑armoured ciphertext.                                          |
-| `decrypt_with_identities` | `(ciphertext: &[u8], identities: &[Box<dyn age::Identity>]) -> LibrageResponse<DecryptOutput>` | Decrypts using multiple identities (mix of X25519 and SSH).                  |
+| Function                         | Signature                                                                                      | Description                                                                  |
+| -------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `encrypt`                        | `(plaintext: &[u8], public_key: &str) -> LibrageResponse<EncryptOutput>`                       | Encrypts data to a single X25519 public key.                                 |
+| `encrypt_armored`                | `(plaintext: &[u8], public_key: &str) -> LibrageResponse<EncryptOutput>`                       | Encrypts and returns ASCII‑armoured output (`EncryptOutput.armored = true`). |
+| `encrypt_multiple`               | `(plaintext: &[u8], public_keys: &[&str]) -> LibrageResponse<EncryptOutput>`                   | Encrypts to multiple X25519 public keys.                                     |
+| `encrypt_multiple_armored`       | `(plaintext: &[u8], public_keys: &[&str]) -> LibrageResponse<EncryptOutput>`                   | Multiple recipients with armoured output.                                    |
+| `encrypt_stream`                 | `(reader: R, writer: W, public_key: &str) -> LibrageResponse<()>`                              | Streaming encryption to one recipient.                                       |
+| `encrypt_stream_armored`         | `(reader: R, writer: W, public_key: &str) -> LibrageResponse<()>`                              | Streaming encryption with armoured output.                                   |
+| `decrypt`                        | `(ciphertext: &[u8], secret_key: &str) -> LibrageResponse<DecryptOutput>`                      | Decrypts with an X25519 secret key (auto‑detects armour).                    |
+| `decrypt_armored`                | `(ciphertext: &[u8], secret_key: &str) -> LibrageResponse<DecryptOutput>`                      | Alias for `decrypt`.                                                         |
+| `decrypt_with_identities`        | `(ciphertext: &[u8], identities: &[Box<dyn age::Identity>]) -> LibrageResponse<DecryptOutput>` | Decrypts using multiple identities (mix of X25519 and SSH).                  |
+| `decrypt_stream`                 | `(reader: R, writer: W, secret_key: &str) -> LibrageResponse<()>`                              | Streaming decryption with one identity.                                      |
+| `decrypt_stream_with_identities` | `(reader: R, writer: W, identities: &[Box<dyn age::Identity>]) -> LibrageResponse<()>`         | Streaming decryption with multiple identities.                               |
 
 `EncryptOutput` contains:
 
@@ -111,13 +121,22 @@ assert!(dec.success);
 | `encrypt_with_ssh` | `(plaintext: &[u8], ssh_public_key: &str) -> LibrageResponse<EncryptOutput>`                             | Encrypts to an SSH public key (RSA or Ed25519).                             |
 | `decrypt_with_ssh` | `(ciphertext: &[u8], ssh_private_key: &str, passphrase: Option<&str>) -> LibrageResponse<DecryptOutput>` | Decrypts with an SSH private key. Supports encrypted keys via `passphrase`. |
 
+### Tag & TagPQ Recipients
+
+| Function             | Signature                                                           | Description                    |
+| -------------------- | ------------------------------------------------------------------- | ------------------------------ |
+| `encrypt_with_tag`   | `(plaintext: &[u8], tag: &str) -> LibrageResponse<EncryptOutput>`   | Encrypts to a tag recipient.   |
+| `encrypt_with_tagpq` | `(plaintext: &[u8], tagpq: &str) -> LibrageResponse<EncryptOutput>` | Encrypts to a tagpq recipient. |
+
 ### File Utilities
 
 | Function                                    | Signature                                                                               | Description                                                                |
 | ------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `read_recipients_from_file`                 | `(path: impl AsRef<Path>) -> Result<Vec<String>, LibrageError>`                         | Reads recipients (one per line, `#` comments allowed).                     |
-| `read_identities_from_file`                 | `(path: impl AsRef<Path>) -> Result<Vec<Box<dyn age::Identity>>, LibrageError>`         | Reads unencrypted identities from a file.                                  |
+| `read_identities_from_file`                 | `(path: impl AsRef<Path>) -> Result<Vec<Box<dyn age::Identity>>, LibrageError>`         | Reads unencrypted identities (age and SSH) from a file.                    |
 | `read_identities_from_file_with_passphrase` | `(path, passphrase: Option<&str>) -> Result<Vec<Box<dyn age::Identity>>, LibrageError>` | Reads identities, supporting encrypted SSH keys with the given passphrase. |
+| `read_identity_file`                        | `(path: impl AsRef<Path>) -> Result<Vec<Box<dyn age::Identity>>, LibrageError>`         | Alias for `read_identities_from_file`.                                     |
+| `read_identity_file_with_passphrase`        | `(path, passphrase: Option<&str>) -> Result<Vec<Box<dyn age::Identity>>, LibrageError>` | Alias for `read_identities_from_file_with_passphrase`.                     |
 
 ### Error Handling
 
@@ -131,8 +150,15 @@ assert!(dec.success);
 - `EncryptionFailed`
 - `DecryptionFailed`
 - `Io` (transparently from `std::io::Error`)
+- `InvalidInput`
+- `ArmorError`
+- `ExcessiveWork { required: u8, target: u8 }`
+- `NoMatchingKeys`
+- `MissingRecipients`
+- `MixedRecipientAndPassphrase`
+- `UnknownFormat`
 
-`LibrageError` implements `std::error::Error`, so you can use the `?` operator in functions returning `Result<_, LibrageError>`.  
+`LibrageError` implements `std::error::Error` and `From<age::EncryptError>`, `From<age::DecryptError>`, `From<age::IdentityFileConvertError>`.  
 It also implements `Into<ErrorBody>` for automatic conversion to a structured error.
 
 `ErrorBody` contains:
