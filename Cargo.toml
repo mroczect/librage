@@ -1,10 +1,10 @@
 [package]
 name = "librage"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 
 [dependencies]
-age = "0.12.1"
+age = { version = "0.12.1", features = ["armor"] }
 rand = "0.8"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.150"
