@@ -11,11 +11,11 @@ fn read_recipients_with_comments_and_blanks() {
     let path = dir.path().join("recipients.txt");
     let mut f = std::fs::File::create(&path).unwrap();
     writeln!(f, "# header comment").unwrap();
-    writeln!(f, "").unwrap();
+    writeln!(f).unwrap();                                   
     writeln!(f, "age1testkey1").unwrap();
     writeln!(f, "# inline comment").unwrap();
     writeln!(f, "ssh-ed25519 AAAA_test_key").unwrap();
-    writeln!(f, "").unwrap();
+    writeln!(f).unwrap();                                   
     writeln!(f, "age1testkey2").unwrap();
     drop(f);
 
