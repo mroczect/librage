@@ -13,17 +13,6 @@ pub fn encrypt_with_passphrase(
     Ok(ciphertext)
 }
 
-pub fn encrypt_with_passphrases(
-    plaintext: &[u8],
-    passphrases: &[&str],
-) -> Result<Vec<u8>, LibrageError> {
-    let recipients: Vec<Box<dyn age::Recipient>> =
-        passphrases.iter().map(|&p| scrypt_recipient(p)).collect();
-    let mut ciphertext = Vec::new();
-    helpers::encrypt_to_writer(plaintext, &recipients, &mut ciphertext)?;
-    Ok(ciphertext)
-}
-
 pub fn decrypt_with_passphrase(
     ciphertext: &[u8],
     passphrase: &str,
