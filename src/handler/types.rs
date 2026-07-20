@@ -20,3 +20,20 @@ pub struct KeyGenData {
     pub public_key: String,
     pub secret_key: String,
 }
+
+impl<T: Serialize> From<Result<T, super::error::LibrageError>> for LibrageResponse<T> {
+    fn from(result: Result<T, super::error::LibrageError>) -> Self {
+        match result {
+            Ok(data) => LibrageResponse {
+                success: true,
+                data: Some(data),
+                error: None,
+            },
+            Err(e) => LibrageResponse {
+                success: false,
+                data: None,
+                error: Some(e.to_body()),
+            },
+        }
+    }
+}

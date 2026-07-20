@@ -6,25 +6,15 @@ use age::x25519;
 pub fn generate_keypair() -> Result<KeyGenData, LibrageError> {
     let identity = x25519::Identity::generate();
     let recipient = identity.to_public();
-
-    let public_key = recipient.to_string();
-    let secret_key = identity.to_string().expose_secret().to_owned();
-
     Ok(KeyGenData {
-        public_key,
-        secret_key,
+        public_key: recipient.to_string(),
+        secret_key: identity.to_string().expose_secret().to_owned(),
     })
 }
 
 pub fn generate_keypair_json() -> Result<String, LibrageError> {
     let data = generate_keypair()?;
-
-    let response = LibrageResponse {
-        success: true,
-        data: Some(data),
-        error: None,
-    };
-
+    let response: LibrageResponse<KeyGenData> = Ok(data).into();
     serde_json::to_string(&response).map_err(|e| LibrageError::SerializationFailed(e.to_string()))
 }
 
@@ -52,11 +42,5 @@ mod tests {
                 .unwrap()
                 .contains("AGE-SECRET-KEY-1")
         );
-    }
-
-    #[test]
-    fn test_json_error_on_broken_serialization() {
-        let result = generate_keypair_json();
-        assert!(result.is_ok());
     }
 }
