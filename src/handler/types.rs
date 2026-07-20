@@ -1,4 +1,5 @@
 use serde::Serialize;
+use zeroize::Zeroizing;
 
 #[derive(Serialize)]
 pub struct LibrageResponse<T: Serialize> {
@@ -18,11 +19,11 @@ pub struct ErrorBody {
 #[derive(Serialize)]
 pub struct KeyGenData {
     pub public_key: String,
-    pub secret_key: String,
+    pub secret_key: Zeroizing<String>,
 }
 
-impl<T: Serialize> From<Result<T, super::error::LibrageError>> for LibrageResponse<T> {
-    fn from(result: Result<T, super::error::LibrageError>) -> Self {
+impl<T: Serialize> From<Result<T, crate::handler::error::LibrageError>> for LibrageResponse<T> {
+    fn from(result: Result<T, crate::handler::error::LibrageError>) -> Self {
         match result {
             Ok(data) => LibrageResponse {
                 success: true,
