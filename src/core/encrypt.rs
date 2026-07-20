@@ -115,13 +115,7 @@ pub fn encrypt_stream_armored<R: Read, W: Write>(
         Ok(r) => r,
         Err(e) => return LibrageResponse::err(e.into()),
     };
-    let armored_writer = match ArmoredWriter::wrap_output(writer, Format::AsciiArmor) {
-        Ok(w) => w,
-        Err(e) => {
-            return LibrageResponse::err(LibrageError::EncryptionFailed(e.to_string()).into());
-        }
-    };
-    match helpers::encrypt_stream_to_writer(reader, armored_writer, &[recipient]) {
+    match helpers::encrypt_stream_to_armored_writer(reader, writer, &[recipient]) {
         Ok(()) => LibrageResponse::ok(()),
         Err(e) => LibrageResponse::err(e.into()),
     }
