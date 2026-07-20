@@ -24,11 +24,10 @@ pub fn read_identities_from_file(
     let file = std::fs::File::open(path).map_err(LibrageError::Io)?;
     let reader = BufReader::new(file);
     let mut identities = Vec::new();
-    let mut lines = reader.lines();
     let mut current_ssh_block = String::new();
     let mut in_ssh_block = false;
 
-    while let Some(line) = lines.next() {
+    for line in reader.lines() {
         let line = line.map_err(LibrageError::Io)?;
         let trimmed = line.trim();
 
@@ -55,7 +54,7 @@ pub fn read_identities_from_file(
                                 .push(Box::new(SshIdentity::Unencrypted(unenc))
                                     as Box<dyn age::Identity>);
                         }
-                        SshIdentity::Encrypted(_enc) => {
+                        SshIdentity::Encrypted(_) => {
                             return Err(LibrageError::InvalidSshKey(
                                 "SSH key is encrypted, passphrase required. Use read_identities_from_file_with_passphrase instead."
                                     .into(),
@@ -105,11 +104,10 @@ pub fn read_identities_from_file_with_passphrase(
     let file = std::fs::File::open(path).map_err(LibrageError::Io)?;
     let reader = BufReader::new(file);
     let mut identities = Vec::new();
-    let mut lines = reader.lines();
     let mut current_ssh_block = String::new();
     let mut in_ssh_block = false;
 
-    while let Some(line) = lines.next() {
+    for line in reader.lines() {
         let line = line.map_err(LibrageError::Io)?;
         let trimmed = line.trim();
 
