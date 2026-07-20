@@ -56,3 +56,22 @@ pub(crate) fn decrypt_stream_to_writer<R: Read, W: Write>(
     std::io::copy(&mut plain_reader, &mut writer)?;
     Ok(())
 }
+
+pub(crate) fn encrypt_stream_to_armored_writer<R: Read, W: Write>(
+    mut reader: R,
+    writer: W,
+    recipients: &[Box<dyn age::Recipient>],
+) -> Result<(), LibrageError> {
+    let encryptor = Encryptor::with_recipients(recipients.iter().map(|r| r.as_ref()))
+        .map_err(LibrageError::from)?;
+    let armored_writer =
+        age::armor::ArmoredWriter::wrap_output(writer, age::armor::Format::AsciiArmor)
+            .map_err(|e| LibrageError::EncryptionFailed(e.to_string()))?;
+    let mut encrypt_writer = encryptor
+        .wrap_output(armored_writer)
+        .map_err(LibrageError::from)?;
+    std::io::copy(&mut reader, &mut encrypt_writer)?;
+    let armored_writer = encrypt_writer.finish().map_err(LibrageError::from)?;
+    armored_writer.finish().map_err(LibrageError::from)?;
+    Ok(())
+}
