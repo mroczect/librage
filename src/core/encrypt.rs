@@ -2,6 +2,7 @@ use crate::core::{helpers, parsers};
 use crate::handler::error::LibrageError;
 use crate::handler::types::{EncryptOutput, LibrageResponse};
 use age::armor::{ArmoredWriter, Format};
+use std::io::{Read, Write};
 
 pub fn encrypt(plaintext: &[u8], public_key: &str) -> LibrageResponse<EncryptOutput> {
     encrypt_with_options(plaintext, public_key, false)
@@ -86,6 +87,42 @@ pub fn encrypt_multiple_armored(
             }
             LibrageResponse::ok(EncryptOutput::new(ciphertext, true))
         }
+        Err(e) => LibrageResponse::err(e.into()),
+    }
+}
+
+pub fn encrypt_stream<R: Read, W: Write>(
+    reader: R,
+    writer: W,
+    public_key: &str,
+) -> LibrageResponse<()> {
+    let recipient = match parsers::parse_x25519_recipient(public_key) {
+        Ok(r) => r,
+        Err(e) => return LibrageResponse::err(e.into()),
+    };
+    match helpers::encrypt_stream_to_writer(reader, writer, &[recipient]) {
+        Ok(()) => LibrageResponse::ok(()),
+        Err(e) => LibrageResponse::err(e.into()),
+    }
+}
+
+pub fn encrypt_stream_armored<R: Read, W: Write>(
+    reader: R,
+    writer: W,
+    public_key: &str,
+) -> LibrageResponse<()> {
+    let recipient = match parsers::parse_x25519_recipient(public_key) {
+        Ok(r) => r,
+        Err(e) => return LibrageResponse::err(e.into()),
+    };
+    let armored_writer = match ArmoredWriter::wrap_output(writer, Format::AsciiArmor) {
+        Ok(w) => w,
+        Err(e) => {
+            return LibrageResponse::err(LibrageError::EncryptionFailed(e.to_string()).into());
+        }
+    };
+    match helpers::encrypt_stream_to_writer(reader, armored_writer, &[recipient]) {
+        Ok(()) => LibrageResponse::ok(()),
         Err(e) => LibrageResponse::err(e.into()),
     }
 }
