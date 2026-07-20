@@ -10,7 +10,7 @@ repository = "https://github.com/mroczect/librage"
 documentation = "https://docs.rs/librage"
 homepage = "https://github.com/mroczect/librage"
 readme = "README.md"
-keywords = ["encryption", "age", "x25519", "ssh", "passphrase", "wrapper"]
+keywords = ["encryption", "age", "x25519", "passphrase", "wrapper"]
 categories = ["cryptography", "api-bindings"]
 exclude = ["/target", "/.git", "/.github", "/benches", "/examples", "/tests"]
 
