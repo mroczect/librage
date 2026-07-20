@@ -67,3 +67,11 @@ fn passphrase_unicode_passphrase() {
     assert!(dec.success);
     assert_eq!(&*dec.data.unwrap().plaintext, plain);
 }
+
+#[test]
+fn passphrase_cannot_be_decrypted_as_x25519() {
+    let enc = encrypt_with_passphrase(b"data", "pass");
+    let kp = generate_keypair().data.unwrap();
+    let dec = decrypt(&enc.data.unwrap().ciphertext, &kp.secret_key);
+    assert!(!dec.success);
+}
